@@ -66,6 +66,7 @@
   const newStoryBtn = document.getElementById('new-story-btn');
   const exportMdBtn = document.getElementById('export-md-btn');
   const exportTxtBtn = document.getElementById('export-txt-btn');
+  const rewriteTrigger = document.getElementById('rewrite-trigger');
   const rewriteOverlay = document.getElementById('rewrite-overlay');
   const rewriteSelected = document.getElementById('rewrite-selected');
   const rewriteInput = document.getElementById('rewrite-input');
@@ -295,6 +296,8 @@
       fragment.appendChild(lineEl);
     }
 
+    closeRewrite();
+    hideRewriteTrigger();
     editor.replaceChildren(fragment);
     lector.editorChanged();
 
@@ -937,6 +940,8 @@
 
   function showStoryPanel() {
     if (!storyPanel.classList.contains('hidden')) return;
+    hideRewriteTrigger();
+    closeRewrite();
     if (storyPanelHideTimer) clearTimeout(storyPanelHideTimer);
     hideStoryOverlay();
     positionStoryPanel();
@@ -1425,7 +1430,8 @@
     const candidate = getRecallSelectionCandidate();
     if (!candidate) return false;
 
-    hideRewriteOverlay();
+    hideRewriteTrigger();
+    closeRewrite();
     clearRecallPendingTrigger();
     requestRecall(candidate);
     return true;
@@ -1448,6 +1454,13 @@
       }
     }
 
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && e.altKey) {
+      if (!e.shiftKey && document.activeElement === editor && openRewrite(getRewriteSelection())) {
+        e.preventDefault();
+      }
+      return;
+    }
+
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
       e.preventDefault();
       gem.classList.add('active');
@@ -1457,79 +1470,120 @@
   }
 
   // --- Rewrite selection ---
-  let selectedTextForRewrite = '';
-  let selectedRangeForRewrite = null; // { start, end } offsets in UTF-16 code units
+  let rewriteOffer = null;
+  let rewriteTarget = null;
+  let rewriteRequest = null;
+
+  function getRewriteSelection() {
+    const offsets = getSelectionOffsets();
+    if (!currentStory || !offsets || offsets.start === offsets.end) return null;
+    const raw = getEditorText().slice(offsets.start, offsets.end);
+    const text = raw.trim();
+    if (text.length < 3 || isSingleWordSelection(text)) return null;
+    const start = offsets.start + raw.length - raw.trimStart().length;
+    return { start, end: start + text.length, text, storyId: currentStory.id };
+  }
+
+  function hideRewriteTrigger() {
+    rewriteOffer = null;
+    rewriteTrigger.hidden = true;
+  }
+
+  function positionRewriteTrigger() {
+    if (rewriteTrigger.hidden) return;
+    const selection = window.getSelection();
+    const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+    const rects = range && !range.collapsed && editor.contains(range.commonAncestorContainer)
+      ? Array.from(range.getClientRects()).filter((rect) => rect.width && rect.height)
+      : [];
+    const viewport = getViewportMetrics();
+    const bottom = viewport.top + viewport.height;
+    const rect = rects.reverse().find((line) => line.bottom > viewport.top && line.top < bottom);
+    rewriteTrigger.style.visibility = rect ? '' : 'hidden';
+    if (!rect) return;
+
+    const editorRect = editor.getBoundingClientRect();
+    const gutterLeft = editorRect.right + 8;
+    const gutterFits = gutterLeft + rewriteTrigger.offsetWidth + 8 <= window.innerWidth;
+    const nearSelection = !shouldUseMobileRewritePositioning && gutterFits;
+    const headerBottom = titleBtn.getBoundingClientRect().bottom + 4;
+    const editorTopAtPageStart = editorRect.top + window.scrollY;
+    const top = nearSelection
+      ? Math.min(bottom - rewriteTrigger.offsetHeight - 4,
+        Math.max(viewport.top + 4, (rect.top + rect.bottom - rewriteTrigger.offsetHeight) / 2))
+      : Math.max(viewport.top + 4, Math.min(headerBottom, editorTopAtPageStart - rewriteTrigger.offsetHeight - 4));
+    rewriteTrigger.style.left = `${Math.round(nearSelection ? gutterLeft : editorRect.left)}px`;
+    rewriteTrigger.style.top = `${Math.round(top)}px`;
+  }
 
   function handleSelectionChange() {
-    if (rewriteOverlay.contains(document.activeElement)) return;
-
-    const offsets = getSelectionOffsets();
-    if (!offsets || offsets.start === offsets.end) {
-      dismissRecall();
-      if (!rewriteOverlay.classList.contains('hidden')) return;
-      updateGemVisibility();
-      refreshChapterContextAtCursor();
-      return;
-    }
-
+    if (rewriteTarget) return;
     if (triggerPendingRecallIfAvailable()) return;
-
-    const recallCandidate = getRecallSelectionCandidate();
-    if (recallCandidate) {
-      hideRewriteOverlay();
-      updateGemVisibility();
+    const offer = getRewriteSelection();
+    if (!offer || !storyPanel.classList.contains('hidden') || !storyOverlay.classList.contains('hidden')) {
+      hideRewriteTrigger();
+      if (!getSelectionOffsets() || window.getSelection()?.isCollapsed) {
+        dismissRecall();
+        updateGemVisibility();
+        refreshChapterContextAtCursor();
+      }
       return;
     }
-
-    const fullText = getEditorText();
-    const selectedRaw = fullText.slice(offsets.start, offsets.end);
-    const leadingWhitespace = (selectedRaw.match(/^\s*/) || [''])[0].length;
-    const trailingWhitespace = (selectedRaw.match(/\s*$/) || [''])[0].length;
-    const trimmedStart = offsets.start + leadingWhitespace;
-    const trimmedEnd = offsets.end - trailingWhitespace;
-    const trimmedSelection = fullText.slice(trimmedStart, trimmedEnd);
-
-    if (trimmedSelection.length < 3) {
-      dismissRecall();
-      hideRewriteOverlay();
-      return;
-    }
-
     dismissRecall();
-    selectedTextForRewrite = trimmedSelection;
-    selectedRangeForRewrite = { start: trimmedStart, end: trimmedEnd };
-
-    showRewriteOverlay();
+    rewriteOffer = offer;
+    rewriteTrigger.hidden = false;
+    positionRewriteTrigger();
   }
 
-  function showRewriteOverlay() {
+  function openRewrite(target) {
+    if (rewriteTarget || !target || target.storyId !== currentStory?.id
+      || getEditorText().slice(target.start, target.end) !== target.text) return false;
+
+    rewriteTarget = target;
+    hideRewriteTrigger();
+    dismissRecall();
     rewriteOverlay.classList.remove('hidden');
     positionRewriteOverlay();
-    rewritePreview.classList.add('hidden');
-    rewriteSelected.textContent = selectedTextForRewrite;
-    rewriteInput.value = '';
+    rewriteSelected.textContent = target.text;
+    rewriteInput.focus({ preventScroll: true });
+    updateGemVisibility();
+    return true;
   }
 
-  function hideRewriteOverlay() {
+  function closeRewrite({ restoreSelection = false } = {}) {
+    if (!rewriteTarget) return;
+    const target = rewriteTarget;
+    rewriteTarget = null;
+    rewriteRequest?.abort();
+    rewriteRequest = null;
     rewriteOverlay.classList.add('hidden');
     rewriteOverlay.classList.remove('mobile-positioned');
     rewriteOverlay.style.top = '';
     delete rewriteOverlay.dataset.mobilePlacement;
     rewritePreview.classList.add('hidden');
+    delete rewritePreview.dataset.rewritten;
     rewriteSelected.textContent = '';
     rewriteInput.value = '';
-    selectedTextForRewrite = '';
-    selectedRangeForRewrite = null;
+    rewriteInput.readOnly = false;
+    if (restoreSelection && target.storyId === currentStory?.id
+      && getEditorText().slice(target.start, target.end) === target.text) {
+      editor.focus({ preventScroll: true });
+      setSelectionOffsets(target.start, target.end);
+    }
+    updateGemVisibility();
   }
 
-  function getSelectionMidpointY() {
-    const sel = window.getSelection();
-    if (!sel || sel.rangeCount === 0) return null;
-    const range = sel.getRangeAt(0);
-    if (!editor.contains(range.startContainer) || !editor.contains(range.endContainer)) return null;
+  function getRewriteMidpointY() {
+    if (!rewriteTarget) return null;
+    const start = resolvePositionForOffset(rewriteTarget.start);
+    const end = resolvePositionForOffset(rewriteTarget.end);
+    if (!start || !end) return null;
+    const range = document.createRange();
+    range.setStart(start.container, start.offset);
+    range.setEnd(end.container, end.offset);
     const rect = range.getBoundingClientRect();
-    if (!rect || (rect.width === 0 && rect.height === 0)) return null;
-    return rect.top + (rect.height / 2);
+    if (!rect.width && !rect.height) return null;
+    return rect.top + rect.height / 2;
   }
 
   function getViewportMetrics() {
@@ -1553,7 +1607,7 @@
       return;
     }
 
-    const selectionMidpointY = getSelectionMidpointY();
+    const selectionMidpointY = getRewriteMidpointY();
     if (selectionMidpointY === null) return;
 
     const viewport = getViewportMetrics();
@@ -1571,30 +1625,41 @@
 
   async function submitRewrite() {
     const instruction = rewriteInput.value.trim();
-    if (!instruction || !selectedTextForRewrite || !selectedRangeForRewrite) return;
+    const target = rewriteTarget;
+    if (!instruction || !target || rewriteRequest) return;
 
-    rewriteInput.disabled = true;
+    const request = new AbortController();
+    rewriteRequest = request;
+    rewriteInput.readOnly = true;
+    rewritePreview.classList.add('hidden');
+    delete rewritePreview.dataset.rewritten;
+
     try {
       const result = await api('/api/rewrite', {
         method: 'POST',
+        signal: request.signal,
         body: JSON.stringify({
-          selectedText: selectedTextForRewrite,
+          selectedText: target.text,
           instruction,
           fullText: getFullEditorText(),
-          selectionStart: selectedRangeForRewrite.start,
-          selectionEnd: selectedRangeForRewrite.end,
+          selectionStart: target.start,
+          selectionEnd: target.end,
           storyIntent: storyIntentEl.value || null,
-          storyId: currentStory ? currentStory.id : null,
+          storyId: target.storyId,
         }),
       });
 
-      if (result && result.rewritten) {
-        showRewriteDiff(selectedTextForRewrite, result.rewritten);
+      if (rewriteRequest === request && result?.rewritten) {
+        showRewriteDiff(target.text, result.rewritten);
       }
     } catch {
-      // silent
+      // The writer can retry or dismiss the dialog.
+    } finally {
+      if (rewriteRequest === request) {
+        rewriteRequest = null;
+        rewriteInput.readOnly = false;
+      }
     }
-    rewriteInput.disabled = false;
   }
 
   function showRewriteDiff(original, rewritten) {
@@ -1605,22 +1670,23 @@
 
   function acceptRewrite() {
     const rewritten = rewritePreview.dataset.rewritten;
-    if (!rewritten || !selectedRangeForRewrite) return;
+    if (!rewritten || !rewriteTarget) return;
 
-    recordBeforeProgrammaticTextChange();
+    const { start, end, text, storyId } = rewriteTarget;
     const fullText = getEditorText();
-    const { start, end } = selectedRangeForRewrite;
+    if (storyId !== currentStory?.id || fullText.slice(start, end) !== text) {
+      closeRewrite();
+      return;
+    }
+
+    setSelectionOffsets(start, end);
+    recordBeforeProgrammaticTextChange();
     const updatedText = fullText.slice(0, start) + rewritten + fullText.slice(end);
     const newCursor = start + rewritten.length;
-
     renderEditorText(updatedText, { cursorOffset: newCursor });
+    focusEditorAtOffset(newCursor);
     lastKnownEditorText = updatedText;
-    hideRewriteOverlay();
     scheduleSave();
-  }
-
-  function rejectRewrite() {
-    hideRewriteOverlay();
   }
 
   // --- Export ---
@@ -1792,8 +1858,9 @@
   });
 
   document.addEventListener('keydown', handleKeydown);
-  document.addEventListener('mousedown', () => {
+  document.addEventListener('mousedown', (event) => {
     dismissRecall();
+    if (!rewriteOverlay.contains(event.target) && event.target !== rewriteTrigger) closeRewrite();
   });
 
   document.addEventListener('visibilitychange', () => {
@@ -1833,24 +1900,28 @@
   window.addEventListener('resize', () => {
     dismissRecall();
     if (!storyPanel.classList.contains('hidden')) positionStoryPanel();
-    if (!rewriteOverlay.classList.contains('hidden')) positionRewriteOverlay();
+    positionRewriteTrigger();
+    if (rewriteTarget) positionRewriteOverlay();
     updateGemVisibility();
   });
   window.addEventListener('scroll', () => {
     dismissRecall();
     if (!storyPanel.classList.contains('hidden')) hideStoryPanel();
-    if (!rewriteOverlay.classList.contains('hidden')) positionRewriteOverlay();
+    positionRewriteTrigger();
+    if (rewriteTarget) positionRewriteOverlay();
     updateGemVisibility();
   }, { passive: true });
   if (window.visualViewport) {
     window.visualViewport.addEventListener('resize', () => {
       dismissRecall();
-      if (!rewriteOverlay.classList.contains('hidden')) positionRewriteOverlay();
+      positionRewriteTrigger();
+      if (rewriteTarget) positionRewriteOverlay();
       updateGemVisibility();
     });
     window.visualViewport.addEventListener('scroll', () => {
       dismissRecall();
-      if (!rewriteOverlay.classList.contains('hidden')) positionRewriteOverlay();
+      positionRewriteTrigger();
+      if (rewriteTarget) positionRewriteOverlay();
       updateGemVisibility();
     });
   }
@@ -1860,11 +1931,16 @@
       e.preventDefault();
       submitRewrite();
     }
-    if (e.key === 'Escape') hideRewriteOverlay();
   });
 
+  rewriteTrigger.setAttribute('aria-keyshortcuts', isMacPlatform ? 'Meta+Alt+Enter' : 'Control+Alt+Enter');
+  rewriteTrigger.addEventListener('mousedown', (e) => e.preventDefault());
+  rewriteTrigger.addEventListener('click', (e) => {
+    const selection = getRewriteSelection();
+    if (selection || e.detail === 0 || shouldUseMobileRewritePositioning) openRewrite(selection || rewriteOffer);
+  });
   rewriteAccept.addEventListener('click', acceptRewrite);
-  rewriteReject.addEventListener('click', rejectRewrite);
+  rewriteReject.addEventListener('click', () => closeRewrite({ restoreSelection: true }));
 
   let selectionDebounce = null;
   document.addEventListener('selectionchange', () => {
@@ -1877,11 +1953,11 @@
       lector.close();
       if (!storyPanel.classList.contains('hidden')) hideStoryPanel();
       if (!storyOverlay.classList.contains('hidden')) hideStoryOverlay();
-      if (!rewriteOverlay.classList.contains('hidden')) hideRewriteOverlay();
-    }
-    // Auto-dismiss transform modal when user types in document (not in modal input)
-    if (!rewriteOverlay.classList.contains('hidden') && !rewriteOverlay.contains(e.target)) {
-      hideRewriteOverlay();
+      if (rewriteTarget) closeRewrite({ restoreSelection: true });
+      else {
+        clearTimeout(selectionDebounce);
+        hideRewriteTrigger();
+      }
     }
   });
 

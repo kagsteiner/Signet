@@ -679,7 +679,27 @@ body {
   background: var(--bg-warm);
 }
 
-/* --- Rewrite Overlay --- */
+/* --- Transform --- */
+
+.rewrite-trigger {
+  position: fixed;
+  z-index: 110;
+  padding: 0.3rem 0.45rem;
+  border: 0;
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--accent);
+  font: 0.8rem var(--sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rewrite-trigger:hover,
+.rewrite-trigger:focus-visible {
+  background: var(--bg-warm);
+  text-decoration: underline;
+}
+
 
 .rewrite-overlay {
   position: fixed;

@@ -23,7 +23,7 @@ On first use, a brief hint mentions ⌘↩ / Ctrl+Enter.
 
 ### Transform (rewrite)
 
-Select a passage of text. A small inline field appears with the placeholder **“Transform…”**. Type an instruction (e.g. “make this quieter”, “tighten the rhythm”). Signet returns a rewritten version, shows a **diff preview**, and you **Accept** or **Reject**. No chat thread — the manuscript stays central.
+Select a passage and choose **Transform…** beside the selection, or press **⌘⌥↩** / **Ctrl+Alt+Enter**. On narrow screens the button appears near the top of the editor. Type an instruction (e.g. “make this quieter”, “tighten the rhythm”). Signet returns a rewritten version, shows a **diff preview**, and you **Accept** or **Reject**. No chat thread — the manuscript stays central.
 
 ### Recall
 

@@ -344,11 +344,15 @@ test('redo restores text after undo', async ({ page }) => {
   }
 });
 
-test('selecting text creates a visible selection and clicking later collapses it', async ({ page }) => {
+test('a selection offers Transform without an overlay and can be deleted normally', async ({ page }) => {
   const harness = await launchStory(page, { initialContent: 'Alpha beta gamma' });
   try {
     await setSelectionOffsets(page, 6, 16);
-    await expect(page.locator('#rewrite-overlay')).not.toHaveClass(/hidden/);
+    const trigger = page.getByRole('button', { name: 'Transform…' });
+    await expect(trigger).toBeVisible();
+    await expect(page.locator('#rewrite-overlay')).toBeHidden();
+    const [buttonBox, editorBox] = await Promise.all([trigger.boundingBox(), page.locator('#editor').boundingBox()]);
+    expect(buttonBox.x).toBeGreaterThan(editorBox.x + editorBox.width);
 
     const selected = await getSelectionState(page);
     expect(selected.collapsed).toBe(false);
@@ -360,9 +364,74 @@ test('selecting text creates a visible selection and clicking later collapses it
       start: 16,
       end: 16,
     });
+    await expect(trigger).toBeHidden();
+
+    await setSelectionOffsets(page, 6, 16);
+    await expect(trigger).toBeVisible();
+    await page.keyboard.press('Backspace');
+    await expect.poll(() => getEditorText(page)).toBe('Alpha ');
+    await expect(trigger).toBeHidden();
+    await expect(page.locator('#rewrite-overlay')).toBeHidden();
   } finally {
     await harness.close();
   }
+});
+
+test('Transform opens explicitly by button and shortcut and applies the selected rewrite', async ({ page }) => {
+  const harness = await launchStory(page, {
+    initialContent: 'Alpha beta gamma',
+    ai: { configured: true, async chat() { return 'quiet ending'; } },
+  });
+  const input = page.getByRole('textbox', { name: 'Transform instruction' });
+  try {
+    await setSelectionOffsets(page, 6, 16);
+    await page.getByRole('button', { name: 'Transform…' }).click();
+    await expect(input).toBeFocused();
+    await expect(page.locator('#rewrite-selected')).toHaveText('beta gamma');
+    await page.keyboard.press('Escape');
+    await expect(input).toBeHidden();
+    await expect.poll(() => getSelectionState(page)).toMatchObject({ text: 'beta gamma' });
+
+    await page.keyboard.press(`${modifierKey}+Alt+Enter`);
+    await expect(input).toBeFocused();
+    await input.fill('Make this quieter');
+    await input.press('Enter');
+    await expect(page.locator('#rewrite-diff ins')).toHaveText('quiet ending');
+    await page.getByRole('button', { name: 'Accept', exact: true }).click();
+    await expect.poll(() => getEditorText(page)).toBe('Alpha quiet ending');
+    await expect(page.locator('#editor')).toBeFocused();
+    await expect(input).toBeHidden();
+
+    await page.keyboard.press(`${modifierKey}+Z`);
+    await expect.poll(() => getEditorText(page)).toBe('Alpha beta gamma');
+  } finally {
+    await harness.close();
+  }
+});
+
+test.describe('Transform on a narrow touch screen', () => {
+  test.use({
+    viewport: { width: 390, height: 650 },
+    hasTouch: true,
+    isMobile: true,
+    userAgent: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/145.0.0.0 Mobile Safari/537.36',
+  });
+
+  test('the top action opens the selected passage when tapped', async ({ page }) => {
+    const harness = await launchStory(page, { initialContent: 'Alpha beta gamma' });
+    try {
+      await setSelectionOffsets(page, 6, 16);
+      const trigger = page.getByRole('button', { name: 'Transform…' });
+      await expect(trigger).toBeVisible();
+      const [buttonBox, editorBox] = await Promise.all([trigger.boundingBox(), page.locator('#editor').boundingBox()]);
+      expect(buttonBox.y + buttonBox.height).toBeLessThan(editorBox.y);
+      await trigger.tap();
+      await expect(page.locator('#rewrite-selected')).toHaveText('beta gamma');
+      await expect(page.locator('#rewrite-overlay')).toHaveAttribute('data-mobile-placement', 'bottom');
+    } finally {
+      await harness.close();
+    }
+  });
 });
 
 test('double-clicking a single word shows recall without opening rewrite and typing dismisses it', async ({ page }) => {
