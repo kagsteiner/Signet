@@ -991,3 +991,43 @@ body {
 #editor .lector-highlight {
   background-color: #eaddc7;
 }
+
+.lector-verdict, #lector-reply-status {
+  color: var(--text-muted);
+  font: 0.78rem var(--sans);
+}
+
+.lector-dialogue {
+  margin-top: 0.65rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid var(--border);
+}
+
+.lector-turn {
+  margin: 0.3rem 0 0.6rem;
+  white-space: pre-wrap;
+}
+
+.lector-turn blockquote {
+  margin: 0.25rem 0 0.65rem;
+  padding-inline-start: 0.65rem;
+  border-inline-start: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.lector-turn-name {
+  font: 0.77rem var(--sans);
+  color: var(--text-muted);
+}
+
+#lector-message {
+  display: block;
+  width: 100%;
+  padding: 0.35rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}

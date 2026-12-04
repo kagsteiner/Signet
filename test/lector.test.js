@@ -193,3 +193,71 @@ test('language findings need the optional style pass and exact manuscript eviden
     assert.equal(lector.current(story.id).findings.length, mode === 'language' ? 1 : 0);
   }
 });
+
+test('review dialogue is scoped, reconsidered against the current draft and persisted with the finding', async (t) => {
+  const fixture = createTempDb();
+  const usage = usageLog();
+  const baseModel = mockModel();
+  const bridge = 'Jorin slid the brass key back to Mara through the window.';
+  const replyInputs = [];
+  const server = await startTestServer({
+    db: fixture.db,
+    logLector: usage.log,
+    ai: { getLectorModel: () => ({
+      ...baseModel,
+      async complete(prompt, input, report) {
+        const data = JSON.parse(input);
+        if (!data.authorMessage) return baseModel.complete(prompt, input, report);
+        replyInputs.push(data);
+        report('served-model', 150, 25);
+        if (data.authorMessage === 'Find a fake quote') {
+          return JSON.stringify({ reply: 'This is invented.', verdict: 'revised', quote: 'An invented quote.' });
+        }
+        return JSON.stringify({
+          reply: 'I missed the return at the window. I withdraw the finding.',
+          verdict: 'withdrawn', quote: bridge,
+        });
+      },
+    }) },
+  });
+  t.after(async () => { await server.close(); fixture.cleanup(); });
+  const author = createAuthState(fixture.db);
+  const other = createAuthState(fixture.db);
+  const story = fixture.db.createStory(author.user.id, { initialContent: manuscript });
+  const path = server.origin + '/api/stories/' + story.id + '/lector';
+  const fetchAs = (url, body, account = author) => fetch(url, {
+    headers: { Cookie: account.cookie, 'Content-Type': 'application/json' },
+    ...(body && { method: 'POST', body: JSON.stringify(body) }),
+  });
+
+  // Appending context far enough from the evidence preserves the original anchors.
+  const source = manuscript.replace('\n\n---', '\n' + 'Existing context. '.repeat(12) + '\n\n---\n' + 'Lead-in. '.repeat(12));
+  const amended = source.replace('\n\n---', '\n\n' + bridge + '\n\n---');
+  await fetchAs(path, { manuscript: source, mode: 'continuity' });
+  await usage.total;
+  const { run } = await (await fetchAs(path)).json();
+  const { key } = run.findings[0];
+  const threadPath = path + '/' + run.id + '/findings/' + key + '/dialogue';
+  assert.equal((await fetchAs(threadPath, null, other)).status, 404);
+  assert.equal((await fetchAs(threadPath, { manuscript: amended, message: 'Please reconsider' }, other)).status, 404);
+  assert.deepEqual((await (await fetchAs(threadPath)).json()).thread.turns, []);
+  assert.equal((await fetchAs(threadPath, { manuscript: source.replace(given, 'Changed passage.'), message: 'Please reconsider' })).status, 409);
+
+  const first = await fetchAs(threadPath, { manuscript: amended, message: 'He gives it back at the window.' });
+  assert.equal(first.status, 200);
+  const { thread } = await first.json();
+  assert.equal(thread.verdict, 'withdrawn');
+  assert.equal(thread.turns[0].quote, bridge);
+  assert.match(replyInputs[0].manuscript.passages[0], /slid the brass key back/);
+  assert.deepEqual((await (await fetchAs(threadPath)).json()).thread, thread);
+  assert.equal((await (await fetchAs(path)).json()).run.findings[0].verdict, 'withdrawn');
+
+  assert.equal((await fetchAs(threadPath, { manuscript: amended, message: 'Find a fake quote' })).status, 502);
+  assert.deepEqual((await (await fetchAs(threadPath)).json()).thread.turns, thread.turns);
+  assert.equal(replyInputs[1].previousVerdict, 'withdrawn');
+  assert.equal(replyInputs[1].conversation[0].author, 'He gives it back at the window.');
+  assert.equal(fixture.db.getStory(story.id, author.user.id).content_markdown, manuscript);
+
+  assert.equal((await fetchAs(path + '/' + run.id + '/dismiss', { key })).status, 200);
+  assert.equal((await fetchAs(threadPath)).status, 404);
+});

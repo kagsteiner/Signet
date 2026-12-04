@@ -160,11 +160,16 @@ function createLector(db, log = console.log) {
     }
     const dismissed = db.getDb().prepare('SELECT finding_key FROM lector_dismissals WHERE story_id = ?').pluck().all(storyId);
     const dismissedKeys = new Set(dismissed);
+    const verdicts = new Map(db.getDb().prepare(
+      'SELECT finding_key, verdict FROM lector_dialogues WHERE run_id = ?'
+    ).all(row.id).map(({ finding_key, verdict }) => [finding_key, verdict]));
     return {
       id: row.id,
       mode: row.mode,
       status: row.status,
-      findings: JSON.parse(row.findings).filter((finding) => !dismissedKeys.has(finding.key)),
+      findings: JSON.parse(row.findings)
+        .filter((finding) => !dismissedKeys.has(finding.key))
+        .map((finding) => verdicts.has(finding.key) ? { ...finding, verdict: verdicts.get(finding.key) } : finding),
     };
   }
 
@@ -231,10 +236,12 @@ function createLector(db, log = console.log) {
     if (previous?.status === 'running') return { status: 409, error: 'A review is already running.' };
 
     const id = randomUUID();
-    db.getDb().prepare(`
-      INSERT INTO lector_runs (story_id, id, mode, status) VALUES (?, ?, ?, 'running')
-      ON CONFLICT(story_id) DO UPDATE SET id = excluded.id, mode = excluded.mode, status = 'running', findings = '[]'
-    `).run(storyId, id, mode);
+    const connection = db.getDb();
+    connection.transaction(() => {
+      connection.prepare('DELETE FROM lector_runs WHERE story_id = ?').run(storyId);
+      connection.prepare("INSERT INTO lector_runs (story_id, id, mode, status) VALUES (?, ?, ?, 'running')")
+        .run(storyId, id, mode);
+    })();
     const job = { storyId, cancelled: false };
     active.set(id, job);
     // Defer outbound work until after the request can return the run ID.

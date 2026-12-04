@@ -8,6 +8,7 @@ const chapters = require('./public/chapters');
 const defaultAi = require('./ai');
 const defaultPrompts = require('./prompts');
 const { createLector } = require('./server/lector');
+const { createLectorDialogue } = require('./server/lector-dialogue');
 const {
   getBasePath,
   hasOuterMatchingQuotes,
@@ -63,6 +64,7 @@ function createApp(options = {}) {
   const app = express();
   const chapterIndexCache = new Map();
   const lector = createLector(db, options.logLector);
+  const dialogue = createLectorDialogue(db, lector, options.logLector);
 
   function buildResolvedBasePath(req) {
     return getBasePath(req, env);
@@ -310,6 +312,34 @@ function createApp(options = {}) {
       return res.status(404).json({ error: 'Finding not found' });
     }
     res.json({ run: lector.current(req.reviewStory.id) });
+  });
+
+  const dialoguePath = reviewPath + '/:runId/findings/:key/dialogue';
+
+  app.get(dialoguePath, requireAuth, requireReviewStory, (req, res) => {
+    const thread = dialogue.read(req.reviewStory.id, req.params.runId, req.params.key);
+    if (!thread) return res.status(404).json({ error: 'Finding not found' });
+    res.json({ thread });
+  });
+
+  app.post(dialoguePath, requireAuth, requireReviewStory, async (req, res) => {
+    try {
+      const { id, story_intent } = req.reviewStory;
+      const { manuscript, message, storyIntent } = req.body;
+      const inlineIntent = typeof storyIntent === 'string' ? storyIntent : story_intent;
+      const { status, ...payload } = await dialogue.reply({
+        storyId: id,
+        runId: req.params.runId,
+        key: req.params.key,
+        manuscript,
+        message,
+        intent: resolveStoryIntent(req.userId, id, inlineIntent),
+        model: ai.getLectorModel?.(req.userTier, env),
+      });
+      res.status(status).json(payload);
+    } catch {
+      res.status(500).json({ error: 'Could not open the review conversation.' });
+    }
   });
 
   app.post('/api/continue', requireAuth, async (req, res) => {

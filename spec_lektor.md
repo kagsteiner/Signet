@@ -31,6 +31,12 @@ Der Autor kann direkt im Text arbeiten. Der Lektor ändert nichts selbst und bie
 
 Am Ende steht eine knappe Rückmeldung. Auch „Keine hinreichend belegten Auffälligkeiten gefunden“ ist ein vollständiges Ergebnis; es verspricht keine Fehlerfreiheit.
 
+## Gespräch über einen Hinweis
+
+„Antworten…“ öffnet ein kurzes Gespräch unter der Notiz. Der Autor kann eine Rückfrage stellen, einen Gegenbeleg nennen oder die beabsichtigte Wirkung erklären. Der Lektor prüft den Befund anhand der verfügbaren Textstellen und kennzeichnet ihn als präzisiert oder zurückgezogen, wenn seine Einschätzung sich ändert. Eine Rücknahme gilt für den Hinweis in diesem Durchgang.
+
+„So beabsichtigt“ bleibt als eigenständige Aktion verfügbar. Ein Klick merkt sich die Entscheidung für spätere Durchgänge. Das Gespräch gehört zur aktuellen Notiz und bleibt beim Weiterblättern und beim erneuten Öffnen des Durchgangs erhalten.
+
 ## Was der Lektor prüft
 
 Die Prüfung auf Stimmigkeit betrachtet Beziehungen über das gesamte Manuskript hinweg:
@@ -79,7 +85,7 @@ Nach den ersten Experimenten soll das UI vor dem Start eines Durchgangs eine ges
 
 ## Erste Ausbaustufe und Qualitätsmaßstab
 
-Die erste Umsetzung umfasst den bewussten Aufruf, beide Lesemöglichkeiten, belegte Hinweise mit Navigation, „So beabsichtigt“ sowie das serverseitige Verbrauchsprotokoll. Durchgänge bleiben auf die jeweils ausgewählte Geschichte beschränkt. Ein Chat, automatische Korrekturen, eine sichtbare Figuren- oder Gegenstandsdatenbank und die Kostenschätzung im UI gehören nicht zum ersten Umfang.
+Die erste Umsetzung umfasst den bewussten Aufruf, beide Lesemöglichkeiten, belegte Hinweise mit Navigation, „So beabsichtigt“ sowie das serverseitige Verbrauchsprotokoll. Durchgänge bleiben auf die jeweils ausgewählte Geschichte beschränkt. Ein allgemeiner Chat, automatische Korrekturen, eine sichtbare Figuren- oder Gegenstandsdatenbank und die Kostenschätzung im UI gehören nicht zum ersten Umfang.
 
 Vor einer Freigabe wird der Lektor an längeren Beispieltexten mit bekannten Inkonsistenzen und an absichtlich ungewöhnlichen, aber stimmigen Passagen geprüft. Entscheidend sind nachvollziehbare Belege, wenige Fehlalarme und verlässliche Navigation auch nach Bearbeitungen. Ein Durchgang muss sich jederzeit beenden lassen; danach bleibt wieder die gewöhnliche Schreibansicht.
 

@@ -46,7 +46,7 @@ Click the **story title** at the top to open the story panel: title, author, sto
 
 ### Manuscript review
 
-In the story panel, choose **Review manuscript…** and select **Check continuity** or **Check continuity and style**. You can keep writing while Signet reads. Open **View findings** when the review is ready. Signet shows one note below the relevant paragraph. The note scrolls with the manuscript and stays out of the story text. Use **View other passage** to see related evidence. **Intentional** remembers your decision for that finding. The story panel can reopen the latest completed review.
+In the story panel, choose **Review manuscript…** and select **Check continuity** or **Check continuity and style**. You can keep writing while Signet reads. Open **View findings** when the review is ready. Signet shows one note below the relevant paragraph. The note scrolls with the manuscript and stays out of the story text. Use **View other passage** to see related evidence. **Intentional** remembers your decision for that finding. Use **Reply…** to ask about a finding or point the reviewer to a missed passage. Signet keeps the exchange with that finding for the current review. The reviewer can revise or withdraw a finding. The story panel can reopen the latest completed review.
 
 Review uses Claude Opus 5.5 with Anthropic, GPT-6.2 Sol with OpenAI, and Flash with DeepSeek. The review provider is selected by `SIGNET_LECTOR_PROVIDER`, then `AI_PROVIDER`, then the user's tier. Set `SIGNET_LECTOR_MODEL` to override the review model. Server logs use `[LECTOR]` for usage per call and `[LECTOR TOTAL]` for totals per run and model. Cancelling stops further model calls. A call already sent can still report usage and incur cost.
 

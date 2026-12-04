@@ -93,6 +93,14 @@ function createDb(options = {}) {
         findings TEXT NOT NULL DEFAULT '[]'
       );
 
+      CREATE TABLE IF NOT EXISTS lector_dialogues (
+        run_id TEXT NOT NULL REFERENCES lector_runs(id) ON DELETE CASCADE,
+        finding_key TEXT NOT NULL,
+        verdict TEXT NOT NULL,
+        turns TEXT NOT NULL,
+        PRIMARY KEY (run_id, finding_key)
+      );
+
       CREATE TABLE IF NOT EXISTS lector_dismissals (
         story_id TEXT NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
         finding_key TEXT NOT NULL,

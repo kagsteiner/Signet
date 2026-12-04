@@ -595,7 +595,11 @@ test('manuscript review lets the writer keep editing and navigates to grounded e
       getLectorModel() {
         return {
           model: 'review-test',
-          async complete(_prompt, _input, usage) {
+          async complete(_prompt, input, usage) {
+            if (JSON.parse(input).authorMessage) {
+              usage('review-test', 120, 25);
+              return JSON.stringify({ verdict: 'withdrawn', reply: 'That resolves the issue. I withdraw the finding.' });
+            }
             entered();
             await waiting;
             usage('review-test', 80, 20);
@@ -653,6 +657,19 @@ test('manuscript review lets the writer keep editing and navigates to grounded e
 
     await page.keyboard.press(`${modifierKey}+Z`);
     await expect(page.locator('#editor .lector-note-anchor')).toContainText(first);
+    const beforeReply = await getEditorText(page);
+    const reply = page.getByRole('button', { name: 'Reply…' });
+    await reply.click();
+    await page.getByRole('textbox', { name: 'Message to the reviewer' }).fill('It was a second key.');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(page.getByText('Withdrawn by the reviewer')).toBeVisible();
+    await expect(page.getByText('That resolves the issue. I withdraw the finding.')).toBeVisible();
+    await reply.click();
+    await expect(page.locator('#lector-dialogue')).toBeHidden();
+    await reply.click();
+    await expect(page.getByText('It was a second key.')).toBeVisible();
+    expect(await getEditorText(page)).toBe(beforeReply);
+
     await page.getByRole('button', { name: 'Intentional' }).click();
     await expect(page.locator('#lector-note')).toBeHidden();
     await expect(page.getByText('Review complete.')).toBeVisible();

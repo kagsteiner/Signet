@@ -26,15 +26,25 @@
           <button id="gem" class="gem" aria-label="Continue writing">&#9671;</button>
         </div>
         <aside id="lector-note" class="lector-note" aria-label="Manuscript review" hidden>
+          <p id="lector-verdict" class="lector-verdict" hidden></p>
           <p id="lector-observation" aria-live="polite"></p>
           <button type="button" id="lector-evidence" hidden></button>
           <div class="lector-note-actions">
             <button type="button" id="lector-back">Previous</button>
             <button type="button" id="lector-next">Next</button>
+            <button type="button" id="lector-reply" aria-expanded="false" aria-controls="lector-dialogue">Reply…</button>
             <button type="button" id="lector-dismiss">Intentional</button>
             <button type="button" id="lector-close">End review</button>
           </div>
           <p id="lector-error" role="status" hidden></p>
+          <div id="lector-dialogue" class="lector-dialogue" hidden>
+            <div id="lector-turns" aria-live="polite"></div>
+            <form id="lector-reply-form">
+              <textarea id="lector-message" aria-label="Message to the reviewer" maxlength="2000" rows="2" placeholder="Ask a question or point to a passage…"></textarea>
+              <button type="submit" id="lector-send">Send</button>
+            </form>
+            <p id="lector-reply-status" role="status" hidden></p>
+          </div>
         </aside>
       </div>
     </main>
