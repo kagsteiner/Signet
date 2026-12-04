@@ -508,3 +508,88 @@ test('clicking a chapter overview item jumps to that chapter', async ({ page }) 
     await harness.close();
   }
 });
+
+test('manuscript review lets the writer keep editing and navigates to grounded evidence on request', async ({ page }) => {
+  const first = 'Mara gave the brass key to Jorin.';
+  const second = 'Mara used the brass key at the gate.';
+  const paragraphEnd = 'She pushed the gate open and stepped through.';
+  const following = 'Beyond the gate, the street was quiet.';
+  const initialContent = [first, second + '\n' + paragraphEnd, following, 'More context. '.repeat(200)].join('\n\n');
+  await page.setViewportSize({ width: 390, height: 650 });
+  let entered;
+  const started = new Promise((resolve) => { entered = resolve; });
+  let release;
+  const waiting = new Promise((resolve) => { release = resolve; });
+  const harness = await launchStory(page, {
+    initialContent,
+    ai: {
+      getLectorModel() {
+        return {
+          model: 'review-test',
+          async complete(_prompt, _input, usage) {
+            entered();
+            await waiting;
+            usage('review-test', 80, 20);
+            return JSON.stringify({ facts: [], findings: [
+              { kind: 'continuity', note: 'The key changed hands.', quotes: [first, second] },
+            ] });
+          },
+        };
+      },
+    },
+  });
+
+  try {
+    await page.locator('#story-title-btn').click();
+    await page.getByText('Review manuscript…', { exact: true }).click();
+    await page.getByRole('button', { name: 'Check continuity', exact: true }).click();
+    await started;
+    await expect(page.getByText('Reading manuscript…')).toBeVisible();
+    await expect(page.locator('#story-panel')).toBeHidden();
+    // Work on a new paragraph while the model runs, leaving the evidence intact.
+    await page.locator('#editor').focus();
+    await page.keyboard.insertText('\n\n' + 'A new scene. '.repeat(12));
+    await expect.poll(() => getEditorText(page)).toContain('A new scene.');
+    release();
+
+    await expect(page.getByRole('button', { name: 'View findings' })).toBeVisible();
+    await expect(page.locator('#lector-note')).toBeHidden();
+    await page.getByRole('button', { name: 'View findings' }).click();
+    const note = page.locator('#lector-note');
+    const before = page.locator('#editor .editor-line', { hasText: paragraphEnd });
+    const after = page.locator('#editor .editor-line', { hasText: following });
+    await expect(note).toContainText('The key changed hands.');
+    await expect(before).toHaveClass(/lector-note-anchor/);
+    await expect.poll(async () => {
+      const [noteBox, beforeBox, afterBox] = await Promise.all([note.boundingBox(), before.boundingBox(), after.boundingBox()]);
+      return noteBox.y >= beforeBox.y + beforeBox.height && noteBox.y + noteBox.height <= afterBox.y;
+    }).toBe(true);
+    // Scrolling moves the passage and the note by the same amount.
+    const originalGap = await note.evaluate((element) => element.getBoundingClientRect().top
+      - document.querySelector('.lector-note-anchor').getBoundingClientRect().bottom);
+    await page.evaluate(() => window.scrollBy(0, -180));
+    await expect.poll(() => note.evaluate((element) => element.getBoundingClientRect().top
+      - document.querySelector('.lector-note-anchor').getBoundingClientRect().bottom)).toBeCloseTo(originalGap);
+    expect(await getEditorText(page)).not.toContain('The key changed hands.');
+    await page.getByRole('button', { name: 'View other passage' }).click();
+    await expect(page.locator('#editor .lector-note-anchor')).toContainText(first);
+
+    await page.locator('#editor').focus();
+    const changedAt = (await getEditorText(page)).indexOf(first) + 5;
+    await setSelectionOffsets(page, changedAt, changedAt + 1);
+    await page.keyboard.type('X');
+    await expect(page.locator('#lector-status-text')).toHaveText('The text around this finding has changed.');
+    await expect(note).toBeHidden();
+    await expect(page.locator('#editor .lector-note-anchor')).toHaveCount(0);
+
+    await page.keyboard.press(`${modifierKey}+Z`);
+    await expect(page.locator('#editor .lector-note-anchor')).toContainText(first);
+    await page.getByRole('button', { name: 'Intentional' }).click();
+    await expect(page.locator('#lector-note')).toBeHidden();
+    await expect(page.getByText('Review complete.')).toBeVisible();
+    await expect.poll(() => getEditorText(page)).toContain('A new scene.');
+  } finally {
+    release();
+    await harness.close();
+  }
+});

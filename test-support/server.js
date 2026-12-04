@@ -8,6 +8,7 @@ async function startTestServer(options = {}) {
     db: options.db,
     ai: options.ai,
     prompts: options.prompts,
+    logLector: options.logLector,
     env: {
       ...process.env,
       NODE_ENV: 'test',

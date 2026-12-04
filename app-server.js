@@ -7,6 +7,7 @@ const defaultDb = require('./db');
 const chapters = require('./public/chapters');
 const defaultAi = require('./ai');
 const defaultPrompts = require('./prompts');
+const { createLector } = require('./server/lector');
 const {
   getBasePath,
   hasOuterMatchingQuotes,
@@ -61,6 +62,7 @@ function createApp(options = {}) {
 
   const app = express();
   const chapterIndexCache = new Map();
+  const lector = createLector(db, options.logLector);
 
   function buildResolvedBasePath(req) {
     return getBasePath(req, env);
@@ -248,6 +250,7 @@ function createApp(options = {}) {
   app.delete('/api/stories/:id', requireAuth, (req, res) => {
     const result = db.deleteStory(req.params.id, req.userId);
     if (result.changes === 0) return res.status(404).json({ error: 'Story not found' });
+    lector.stop(req.params.id);
     chapterIndexCache.delete(req.params.id);
     res.json({ ok: true });
   });
@@ -267,6 +270,46 @@ function createApp(options = {}) {
       before: context.before,
       after: context.after,
     });
+  });
+
+  const reviewPath = '/api/stories/:id/lector';
+
+  function requireReviewStory(req, res, next) {
+    req.reviewStory = db.getStory(req.params.id, req.userId);
+    if (!req.reviewStory) return res.status(404).json({ error: 'Story not found' });
+    res.set('Cache-Control', 'no-store');
+    next();
+  }
+
+  app.get(reviewPath, requireAuth, requireReviewStory, (req, res) => {
+    res.json({ run: lector.current(req.reviewStory.id) });
+  });
+
+  app.post(reviewPath, requireAuth, requireReviewStory, (req, res) => {
+    const { id, story_intent } = req.reviewStory;
+    const { manuscript, mode, storyIntent } = req.body;
+    const inlineIntent = typeof storyIntent === 'string' ? storyIntent : story_intent;
+    const intent = resolveStoryIntent(req.userId, id, inlineIntent);
+    const model = ai.getLectorModel?.(req.userTier, env);
+    const { status, ...payload } = lector.start(id, {
+      manuscript, mode,
+      intent: typeof intent === 'string' ? intent : '',
+      outline: getIntentTargets(req.userId, id).length > 0,
+    }, model);
+    res.status(status).json(payload);
+  });
+
+  app.post(reviewPath + '/:runId/cancel', requireAuth, requireReviewStory, (req, res) => {
+    const run = lector.cancel(req.reviewStory.id, req.params.runId);
+    if (!run) return res.status(404).json({ error: 'Review not found' });
+    res.json({ run });
+  });
+
+  app.post(reviewPath + '/:runId/dismiss', requireAuth, requireReviewStory, (req, res) => {
+    if (!lector.dismiss(req.reviewStory.id, req.params.runId, req.body.key)) {
+      return res.status(404).json({ error: 'Finding not found' });
+    }
+    res.json({ run: lector.current(req.reviewStory.id) });
   });
 
   app.post('/api/continue', requireAuth, async (req, res) => {
@@ -395,6 +438,7 @@ function createApp(options = {}) {
   app.locals.signet = {
     dispose() {
       if (cleanupTimer) clearIntervalFn(cleanupTimer);
+      lector.dispose();
     },
     chapterIndexCache,
   };

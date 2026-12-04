@@ -87,7 +87,7 @@ Rationale:
 ## AI Behavior
 
 ### Model Requirements
-- Small, fast LLM (let's go for gpt-5.4-mini)
+- Fast LLM (currently GPT-6.1 Terra with reasoning disabled)
 - Optimized for:
   - summarization
   - compression

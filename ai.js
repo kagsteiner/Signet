@@ -1,10 +1,10 @@
 let logLlm = process.env.LOG_LLM !== '0';
 
 const providers = {
-  deepseek:  { model: 'deepseek-v4-flash',    premiumModel: 'deepseek-v4-pro',      envKey: 'DEEPSEEK_API_KEY',  baseURL: 'https://api.deepseek.com' },
-  anthropic: { model: 'claude-sonnet-4-6',   premiumModel: 'claude-opus-4-6',     envKey: 'ANTHROPIC_API_KEY' },
-  openai:    { model: 'gpt-5.4',              premiumModel: 'gpt-5.4',                   envKey: 'OPENAI_API_KEY' },
-  openaiMini: { model: 'gpt-5.4-mini',        premiumModel: 'gpt-5.4',             envKey: 'OPENAI_API_KEY' },
+  deepseek:  { model: 'deepseek-flash',    premiumModel: 'deepseek-v4-pro',      envKey: 'DEEPSEEK_API_KEY',  baseURL: 'https://api.deepseek.com' },
+  anthropic: { model: 'claude-sonnet-5-5',   premiumModel: 'claude-opus-5-5',     envKey: 'ANTHROPIC_API_KEY' },
+  openai:    { model: 'gpt-6.1-terra',      premiumModel: 'gpt-6.2-sol',                   envKey: 'OPENAI_API_KEY' },
+  openaiMini: { model: 'gpt-6.1-terra',      premiumModel: 'gpt-6.2-sol',       envKey: 'OPENAI_API_KEY', requestOptions: { reasoning_effort: 'none' } },
   mistral:   { model: 'mistral-large-latest',  premiumModel: 'mistral-large-latest', envKey: 'MISTRAL_API_KEY',   baseURL: 'https://api.mistral.ai/v1' },
 };
 
@@ -41,34 +41,49 @@ async function openaiChat(config, apiKey, systemPrompt, userMessage) {
   const client = new OpenAI({
     apiKey,
     ...(config.baseURL && { baseURL: config.baseURL }),
+    ...config.clientOptions,
   });
   const request = {
     model: config.model,
+    ...config.requestOptions,
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userMessage },
     ],
   };
-  if (config.thinking === 'enabled') {
-    request.reasoning_effort = 'high';
-    request.extra_body = { thinking: { type: 'enabled' } };
-  } else if (config.thinking === 'disabled') {
-    request.extra_body = { thinking: { type: 'disabled' } };
-  }
+  if (config.thinking) request.thinking = { type: config.thinking };
+  if (config.thinking === 'enabled') request.reasoning_effort = 'high';
   const res = await client.chat.completions.create(request);
-  return res.choices[0].message.content.trim();
+  if (!config.onUsage) return res.choices[0].message.content.trim();
+  config.onUsage(res.model, res.usage?.prompt_tokens, res.usage?.completion_tokens);
+  return res.choices[0]?.message?.content?.trim() || '';
 }
 
 async function anthropicChat(config, apiKey, systemPrompt, userMessage) {
   const Anthropic = require('@anthropic-ai/sdk');
-  const client = new Anthropic({ apiKey });
+  const client = new Anthropic({ apiKey, ...config.clientOptions });
+  // Claude 5.5 counts thinking against the same budget as the visible reply.
+  const opus = config.model === 'claude-opus-5-5';
+  const sonnet = config.model === 'claude-sonnet-5-5';
   const res = await client.messages.create({
     model: config.model,
-    max_tokens: 1024,
+    max_tokens: opus ? 8192 : sonnet ? 4096 : 1024,
+    ...(sonnet && { output_config: { effort: 'low' } }),
+    ...config.requestOptions,
     system: systemPrompt,
     messages: [{ role: 'user', content: userMessage }],
   });
-  return res.content[0].text.trim();
+  const text = res.content.filter((block) => block.type === 'text').map((block) => block.text).join('\n').trim();
+  if (!config.onUsage) {
+    if (!text) throw new Error('Claude returned no visible text');
+    return text;
+  }
+  const usage = res.usage;
+  const inputTokens = typeof usage?.input_tokens === 'number'
+    ? usage.input_tokens + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0)
+    : undefined;
+  config.onUsage(res.model, inputTokens, usage?.output_tokens);
+  return text;
 }
 
 async function chatPremium(systemPrompt, userMessage, tier, user) {
@@ -98,8 +113,37 @@ async function chatWithProvider(systemPrompt, userMessage, providerName, user) {
   return openaiChat(chatConfig, apiKey, systemPrompt, userMessage);
 }
 
+function getLectorModel(tier, env = process.env) {
+  const providerName = env.SIGNET_LECTOR_PROVIDER || env.AI_PROVIDER || getProviderForTier(tier);
+  const provider = providers[providerName];
+  const apiKey = Object.hasOwn(providers, providerName) && env[provider.envKey];
+  if (!apiKey) return null;
+
+  const usePremium = providerName === 'anthropic' || providerName === 'openai';
+  const model = env.SIGNET_LECTOR_MODEL || (usePremium ? provider.premiumModel : provider.model);
+  const maxTokens = providerName === 'anthropic' && model === provider.premiumModel ? 8192 : 4096;
+  return {
+    model,
+    async complete(systemPrompt, userMessage, onUsage) {
+      const config = {
+        ...provider,
+        model,
+        onUsage,
+        clientOptions: { maxRetries: 0, timeout: 90_000 },
+        requestOptions: {
+          ...(providerName === 'openaiMini' && model === provider.model && provider.requestOptions),
+          [providerName.startsWith('openai') ? 'max_completion_tokens' : 'max_tokens']: maxTokens,
+          ...(providerName === 'deepseek' && { thinking: { type: 'disabled' } }),
+        },
+      };
+      const complete = providerName === 'anthropic' ? anthropicChat : openaiChat;
+      return complete(config, apiKey, systemPrompt, userMessage);
+    },
+  };
+}
+
 const configured = Boolean(getApiKey('deepseek')) || Boolean(getApiKey('anthropic')) || Boolean(getApiKey('openai'));
 
 function setLogLlm(enabled) { logLlm = enabled; }
 
-module.exports = { chat, chatPremium, chatWithProvider, configured, providers, tierToProvider, getProviderForTier, setLogLlm };
+module.exports = { chat, chatPremium, chatWithProvider, configured, providers, tierToProvider, getProviderForTier, getLectorModel, setLogLlm };

@@ -77,6 +77,14 @@
   const recallPulse = document.getElementById('recall-pulse');
   const recallOverlay = document.getElementById('recall-overlay');
 
+  const lector = window.createSignetLector({
+    getText: getEditorText,
+    getIntent: () => storyIntentEl.value,
+    getPosition: resolvePositionForOffset,
+    closeStoryPanel: hideStoryPanel,
+    request: api,
+  });
+
   // --- API helpers ---
   async function api(url, opts = {}) {
     const resolvedUrl = url.startsWith('/') ? `${APP_BASE_PATH}${url}` : url;
@@ -89,7 +97,12 @@
       window.location.href = `${APP_BASE_PATH}/`;
       return null;
     }
-    if (!res.ok) throw new Error(`API error ${res.status}`);
+    if (!res.ok) {
+      const details = url.includes('/lector') ? await res.json().catch(() => null) : null;
+      const error = new Error(details?.error || `API error ${res.status}`);
+      error.status = res.status;
+      throw error;
+    }
     return res.json();
   }
 
@@ -112,6 +125,7 @@
     const data = await api(`/api/stories/${storyId}`);
     if (!data) return;
     currentStory = data.story;
+    lector.setStory(currentStory.id);
     renderStory();
   }
 
@@ -282,6 +296,7 @@
     }
 
     editor.replaceChildren(fragment);
+    lector.editorChanged();
 
     if (typeof opts.cursorOffset === 'number') {
       setCursorOffset(opts.cursorOffset);
@@ -929,6 +944,7 @@
     renderIntentSourceOptions();
     syncIntentSourceUI();
     refreshIntentSourceOptions();
+    lector.refreshRun();
     storyPanelBackdrop.classList.remove('hidden');
     storyPanel.classList.remove('hidden');
     requestAnimationFrame(() => {
@@ -1763,7 +1779,7 @@
 
   editorContainer.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
-    if (gem.contains(e.target)) return;
+    if (gem.contains(e.target) || e.target.closest('#lector-note')) return;
     requestAnimationFrame(() => {
       if (document.activeElement === editor || isSelectionInsideEditor()) return;
       focusEditorAtEnd();
@@ -1858,6 +1874,7 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      lector.close();
       if (!storyPanel.classList.contains('hidden')) hideStoryPanel();
       if (!storyOverlay.classList.contains('hidden')) hideStoryOverlay();
       if (!rewriteOverlay.classList.contains('hidden')) hideRewriteOverlay();

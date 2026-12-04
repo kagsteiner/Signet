@@ -85,6 +85,20 @@ function createDb(options = {}) {
         FOREIGN KEY (user_id) REFERENCES users(id)
       );
 
+      CREATE TABLE IF NOT EXISTS lector_runs (
+        story_id TEXT PRIMARY KEY REFERENCES stories(id) ON DELETE CASCADE,
+        id TEXT NOT NULL UNIQUE,
+        mode TEXT NOT NULL,
+        status TEXT NOT NULL,
+        findings TEXT NOT NULL DEFAULT '[]'
+      );
+
+      CREATE TABLE IF NOT EXISTS lector_dismissals (
+        story_id TEXT NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
+        finding_key TEXT NOT NULL,
+        PRIMARY KEY (story_id, finding_key)
+      );
+
       CREATE INDEX IF NOT EXISTS idx_stories_user_last_modified
         ON stories(user_id, last_modified DESC);
 

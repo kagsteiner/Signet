@@ -890,3 +890,84 @@ body {
     padding: 1.5rem;
   }
 }
+
+/* --- Manuscript review --- */
+#lector-options, .lector-status, .lector-note button {
+  font-family: var(--sans);
+  font-size: 0.8rem;
+}
+
+#lector-options summary {
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.lector-options-actions {
+  display: grid;
+  justify-items: start;
+  padding: 0.35rem 0 0 0.65rem;
+}
+
+.lector-options-actions button, .lector-status button, .lector-note button {
+  padding: 0.25rem 0.4rem;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.lector-options-actions button:hover, .lector-status button:hover, .lector-note button:hover {
+  text-decoration: underline;
+}
+
+:is(.lector-options-actions, .lector-status, .lector-note) button:disabled {
+  opacity: 0.5;
+  cursor: default;
+  text-decoration: none;
+}
+
+.lector-status {
+  position: fixed;
+  top: 3.3rem;
+  right: var(--margin-x);
+  z-index: 90;
+  padding: 0.1rem 0.3rem;
+  color: var(--text-muted);
+  background: var(--bg);
+}
+
+.lector-note {
+  position: absolute;
+  inset-inline: 1rem 0;
+  padding-inline-start: 0.85rem;
+  border-inline-start: 2px solid var(--border);
+  color: var(--accent);
+  font-size: 0.87rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+#editor .editor-line.lector-note-anchor {
+  margin-bottom: calc(0.5em + var(--lector-note-space));
+}
+
+.lector-note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.4rem;
+  margin-top: 0.25rem;
+}
+
+#lector-error {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+::highlight(signet-lector) {
+  background-color: #eaddc7;
+}
+
+#editor .lector-highlight {
+  background-color: #eaddc7;
+}

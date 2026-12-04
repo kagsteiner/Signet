@@ -25,6 +25,17 @@
         <div id="gem-container">
           <button id="gem" class="gem" aria-label="Continue writing">&#9671;</button>
         </div>
+        <aside id="lector-note" class="lector-note" aria-label="Manuscript review" hidden>
+          <p id="lector-observation" aria-live="polite"></p>
+          <button type="button" id="lector-evidence" hidden></button>
+          <div class="lector-note-actions">
+            <button type="button" id="lector-back">Previous</button>
+            <button type="button" id="lector-next">Next</button>
+            <button type="button" id="lector-dismiss">Intentional</button>
+            <button type="button" id="lector-close">End review</button>
+          </div>
+          <p id="lector-error" role="status" hidden></p>
+        </aside>
       </div>
     </main>
 
@@ -50,6 +61,16 @@
         </div>
       </section>
       <section id="story-panel-chapters" class="story-panel-section story-panel-chapters hidden"></section>
+      <section class="story-panel-section">
+        <details id="lector-options">
+          <summary>Review manuscript…</summary>
+          <div class="lector-options-actions">
+            <button type="button" data-lector-mode="continuity">Check continuity</button>
+            <button type="button" data-lector-mode="language">Check continuity and style</button>
+            <button type="button" id="lector-resume" hidden>Resume review</button>
+          </div>
+        </details>
+      </section>
       <section class="story-panel-section story-panel-manage">
         <button id="manage-stories-link" class="story-panel-manage-link" type="button">Manage Stories…</button>
       </section>
@@ -84,11 +105,17 @@
       </div>
     </div>
 
+    <div id="lector-status" class="lector-status" hidden>
+      <span id="lector-status-text" role="status"></span>
+      <button type="button" id="lector-status-action" hidden></button>
+    </div>
+
     <!-- Keyboard hint (shown once) -->
     <div id="gem-hint" class="gem-hint hidden">Tip: ⌘↩ continues anywhere.</div>
   </div>
 
   <script src="chapters.js"></script>
+  <script src="lector.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

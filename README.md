@@ -27,7 +27,7 @@ Select a passage of text. A small inline field appears with the placeholder **�
 
 ### Recall
 
-**Double-click** a single word (or **long-press** on mobile) to surface a brief reminder of what that word means *in your story* — a character, a place, a name you have not seen in a while. The note appears in a small floating line near the word and fades when you type or click away. If the manuscript does not establish a clear meaning, nothing is shown. Recall uses a fast OpenAI mini model and is separate from the tier-based Gem and Transform stack.
+**Double-click** a single word (or **long-press** on mobile) to surface a brief reminder of what that word means *in your story* — a character, a place, a name you have not seen in a while. The note appears in a small floating line near the word and fades when you type or click away. If the manuscript does not establish a clear meaning, nothing is shown. Recall uses GPT-6.1 Terra with reasoning disabled and is separate from the tier-based Gem and Transform stack.
 
 ### Story intent
 
@@ -43,6 +43,14 @@ When a story is linked as intent, the panel shows which story is in use and an *
 ### Story panel and chapters
 
 Click the **story title** at the top to open the story panel: title, author, story intent (above), and a chapter overview when the manuscript has several chapters. Chapters are marked with divider lines (`*`, `---`, or `-*-`); the line after a divider becomes the chapter title.
+
+### Manuscript review
+
+In the story panel, choose **Review manuscript…** and select **Check continuity** or **Check continuity and style**. You can keep writing while Signet reads. Open **View findings** when the review is ready. Signet shows one note below the relevant paragraph. The note scrolls with the manuscript and stays out of the story text. Use **View other passage** to see related evidence. **Intentional** remembers your decision for that finding. The story panel can reopen the latest completed review.
+
+Review uses Claude Opus 5.5 with Anthropic, GPT-6.2 Sol with OpenAI, and Flash with DeepSeek. The review provider is selected by `SIGNET_LECTOR_PROVIDER`, then `AI_PROVIDER`, then the user's tier. Set `SIGNET_LECTOR_MODEL` to override the review model. Server logs use `[LECTOR]` for usage per call and `[LECTOR TOTAL]` for totals per run and model. Cancelling stops further model calls. A call already sent can still report usage and incur cost.
+
+A review accepts up to 48 manuscript sections, each up to 12,000 characters, and a Story Intent of up to 24,000 characters. Signet starts a new section at each chapter and splits longer chapters. A server restart preserves the latest completed results and intentional decisions. An interrupted run can be retried.
 
 ## Setup
 
@@ -62,7 +70,7 @@ Set environment variables before starting:
 | `NODE_ENV` | No | Set to `production` for secure cookies |
 | `DEEPSEEK_API_KEY` | For lower tiers | Used for **common**, **bronze**, and **silver** (Gem continuation, premium Gem, rewrite) |
 | `ANTHROPIC_API_KEY` | For higher tiers | Used for **gold** and **platinum** (same features, Anthropic models) |
-| `OPENAI_API_KEY` | For recall | Recall uses a fixed mini model (`gpt-5.4-mini`) via the OpenAI API |
+| `OPENAI_API_KEY` | For recall | Recall uses `gpt-6.1-terra` with reasoning disabled via the OpenAI API |
 
 At least one of `DEEPSEEK_API_KEY` or `ANTHROPIC_API_KEY` should be set so `ai.configured` is true; users on a tier whose provider has no key will get errors when using the Gem or rewrite.
 
@@ -72,10 +80,10 @@ Each user has a **tier** stored in the database. It controls which vendor and mo
 
 | Tier | Backend | Standard Gem / rewrite | Premium Gem |
 |---|---|---|---|
-| `common` | DeepSeek | `deepseek-v4-flash` | `deepseek-v4-pro` (thinking) |
+| `common` | DeepSeek | `deepseek-flash` | `deepseek-v4-pro` (thinking) |
 | `bronze` | DeepSeek | same as common | same as common |
 | `silver` | DeepSeek | same as common | same as common |
-| `gold` | Anthropic | `claude-sonnet-4-6` | `claude-opus-4-6` |
+| `gold` | Anthropic | `claude-sonnet-5-5` | `claude-opus-5-5` |
 | `platinum` | Anthropic | same as gold | same as gold |
 
 Tiers are ordered roughly by “cost / capability” toward the top: **common** is the default; **gold** and **platinum** use the more expensive Anthropic stack. **Bronze** and **silver** currently share the same routing as **common** (see `tierToProvider` in `ai.js`).
@@ -123,4 +131,4 @@ node admin.js regenerate-key <userId>
 - **Backend**: Node.js + Express + SQLite (better-sqlite3)
 - **Frontend**: Pure JavaScript, no framework
 - **Auth**: Invitation-only lifetime access URLs with 30-day sessions
-- **AI**: Tier-based routing (DeepSeek / Anthropic) for the Gem and rewrite; OpenAI mini for recall
+- **AI**: Tier-based routing (DeepSeek / Anthropic) for the Gem and rewrite; OpenAI GPT-6.1 Terra for recall
